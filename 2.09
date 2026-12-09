@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Swiss Chess Tournament Manager</title>
+<title>Swiss Chess,Board Game Tournament Manager</title>
 
 <style>
 * {
@@ -948,7 +948,7 @@ td.name {
 <div id="passwordScreen">
     <div class="password-box">
         <div class="password-logo">♟</div>
-        <h2>DRES Chess / v. 2.09</h2>
+        <h2>DRES Chess,Board Game / v. 2.09</h2>
         <p>대회 관리자 페이지에 들어가려면 비밀번호를 입력하세요.</p>
 
         <input
@@ -974,10 +974,10 @@ td.name {
     <div class="usage-agreement-box">
         <div class="usage-agreement-icon">⚠️</div>
         <h2 id="usageAgreementTitle">이용 안내</h2>
-        <p>DRES Chess에 오신 것을 환영합니다.</p>
+        <p>DRES Chess,Board Game에 오신 것을 환영합니다.</p>
         <div class="usage-agreement-warning">
-            본 프로그램은 동래초등학교 토요방과후 체스클럽 체스 대회 운영을 위해 제공됩니다.<br>
-            동래초등학교 내에서만 이용해 주시기 바랍니다.<br>
+            본 프로그램은 동래초등학교 토요방과후 체스클럽 체스 대회 운영과 리드인 양정점 보드게임 대회 운영을 위해 제공됩니다.<br>
+            동래초등학교,리드인 양정점 내에서만 이용해 주시기 바랍니다.<br>
             점수·대진·기록을 부정하게 조작하거나 프로그램을 악용하지 마세요.<br>
             공정한 대회를 위해 올바르게 이용해 주세요.
         </div>
@@ -995,10 +995,10 @@ td.name {
 
     <div class="title">
 
-        <h1>♟ Chess Tournament</h1>
+        <h1>♟ Chess,Board Game Tournament</h1>
 
         <p>
-            Swiss System Tournament Manager / v. 2.09
+            Swiss System Tournament Manager / v. 2.1.9
         </p>
 
     </div>
@@ -1190,7 +1190,7 @@ td.name {
 <header>
 
     <div class="logo">
-        ♟ <span>CHESS</span> TOURNAMENT
+        ♟ <span>CHESS,Board</span> TOURNAMENT
     </div>
 
 
@@ -4879,4 +4879,4 @@ async function exportStandingsImage() {
 </body>
 </html>
 
-Copyright 2026 by Dongrae Elementary School Chess Club  ,  All Rights Reserved
+Copyright 2026 by Dongrae Elementary School Chess Club  |  Readin Yangjung  ,  All Rights Reserved
