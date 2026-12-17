@@ -948,7 +948,7 @@ td.name {
 <div id="passwordScreen">
     <div class="password-box">
         <div class="password-logo">♟</div>
-        <h2>DRES Chess,Board Game / v. 2.1.9</h2>
+        <h2>DRES Chess,Board Game / v. 2.2.9</h2>
         <p>대회 관리자 페이지에 들어가려면 비밀번호를 입력하세요.</p>
 
         <input
@@ -998,7 +998,7 @@ td.name {
         <h1>♟ Chess,Board Game Tournament</h1>
 
         <p>
-            Swiss System Tournament Manager / v. 2.1.9
+            Swiss System Tournament Manager / v. 2.2.9
         </p>
 
     </div>
@@ -4874,6 +4874,213 @@ async function exportStandingsImage() {
         }
     }
 }
+</script>
+
+<!-- ===== 팀전 기능 추가 (원본의 </body> 바로 위에 붙여넣기) ===== -->
+<script>
+(function () {
+    /* ---------- 화면 요소 추가 ---------- */
+    $("playerName").closest(".input-row").insertAdjacentHTML("beforebegin", `
+        <div class="option" style="margin-bottom:12px">
+            <label for="gameMode">대회 방식</label>
+            <select id="gameMode" style="width:100%;padding:10px;border-radius:10px;font:inherit">
+                <option value="individual">개인전</option>
+                <option value="team">팀전 (같은 팀끼리는 매칭 안 됨)</option>
+            </select>
+        </div>`);
+    $("playerName").insertAdjacentHTML("afterend", `
+        <input id="playerTeam" type="text" list="teamNames" placeholder="팀 이름" autocomplete="off" style="display:none">
+        <datalist id="teamNames"></datalist>`);
+    $("standings").closest(".card").insertAdjacentHTML("beforebegin", `
+        <div class="card" id="teamCard" style="display:none">
+            <h2>👥 팀 순위</h2>
+            <div class="table-wrap" id="teamStandings"></div>
+            <div class="rule">팀 점수 = 모든 라운드에서 팀원이 얻은 점수의 합 (기본값: 승 1, 무 0.5, 패 0, BYE는 승리 점수).
+            개인 +/- 보정도 반영됩니다. ★는 그 라운드 최고 점수 팀, 총점이 같으면 공동 순위입니다.</div>
+        </div>`);
+
+    const isTeamSetup = () => $("gameMode").value === "team";
+    const sizesOf = list => list.reduce((m, p) => m.set(p.team, (m.get(p.team) || 0) + 1), new Map());
+
+    /* ---------- 참가자 등록 ---------- */
+    const baseRenderSetup = renderSetupPlayers;
+    renderSetupPlayers = function () {
+        baseRenderSetup();
+        $("playerTeam").style.display = isTeamSetup() ? "" : "none";
+        $("teamNames").innerHTML = [...new Set(setupPlayers.map(p => p.team).filter(Boolean))]
+            .map(t => `<option value="${escapeHTML(t)}"></option>`).join("");
+        if (!isTeamSetup()) return;
+
+        const sorted = [...setupPlayers].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+        document.querySelectorAll("#playerList .player-item").forEach((row, i) => {
+            const input = document.createElement("input");
+            input.value = sorted[i].team || "";
+            input.placeholder = "팀 이름";
+            input.setAttribute("list", "teamNames");
+            input.style.cssText = "width:140px;margin-left:auto;margin-right:8px;padding:6px 10px";
+            input.onchange = () => sorted[i].team = input.value.trim();
+            row.insertBefore(input, row.lastElementChild);
+        });
+    };
+    $("gameMode").onchange = () => renderSetupPlayers();
+
+    const baseAdd = addPlayer;
+    addPlayer = function () {
+        const before = setupPlayers.length;
+        baseAdd();
+        if (setupPlayers.length > before) {
+            setupPlayers[before].team = $("playerTeam").value.trim();
+            renderSetupPlayers();
+        }
+    };
+
+    const baseStart = startTournament;
+    startTournament = function () {
+        if (isTeamSetup()) {
+            if (setupPlayers.some(p => !p.team)) return alert("모든 참가자의 팀 이름을 입력하세요.");
+            const sizes = sizesOf(setupPlayers);
+            if (sizes.size < 2) return alert("팀전은 2팀 이상이 필요합니다.");
+            if (Math.max(...sizes.values()) > Math.ceil(setupPlayers.length / 2))
+                return alert("한 팀이 전체 인원의 절반보다 많으면 같은 팀끼리 피할 수 없습니다.");
+        }
+        baseStart();
+    };
+
+    /* ---------- 팀전 대진 ---------- */
+    function findPairs(players, cost, allowRepeat, budget) {
+        if (!players.length) return [];
+        const sizes = sizesOf(players);
+        if (Math.max(...sizes.values()) > players.length / 2 || --budget.left < 0) return null;
+        const first = players.find(p => sizes.get(p.team) === players.length / 2) || players[0];
+        const candidates = shuffle(players.filter(p =>
+            p.team !== first.team && (allowRepeat || !first.opponents.includes(p.id))
+        )).sort((a, b) =>
+            (first.opponents.includes(a.id) - first.opponents.includes(b.id)) ||
+            (cost(first, a) - cost(first, b)));
+        for (const opponent of candidates) {
+            const rest = players.filter(p => p !== first && p !== opponent);
+            const result = findPairs(rest, cost, allowRepeat, budget);
+            if (result) return [[first, opponent], ...result];
+        }
+        return null;
+    }
+
+    function teamRound(roundNumber) {
+        const isFirst = roundNumber === 1;
+        const players = isFirst
+            ? [...tournament.players].sort((a, b) => a.no - b.no)
+            : shuffle(tournament.players).sort((a, b) => b.pts - a.pts);
+        const half = Math.floor(players.length / 2);
+        const cost = isFirst
+            ? (a, b) => Math.abs(Math.abs(b.no - a.no) - half)
+            : (a, b) => Math.abs(a.pts - b.pts);
+        const byes = players.length % 2
+            ? [...players].reverse().sort((a, b) => (a.hadBye - b.hadBye) || (a.pts - b.pts))
+            : [null];
+
+        for (const allowRepeat of [false, true]) {
+            for (const bye of byes) {
+                const pairs = findPairs(players.filter(p => p !== bye), cost, allowRepeat, { left: 20000 });
+                if (!pairs) continue;
+                const list = pairs.map(([a, b]) => {
+                    const c = isFirst ? { white: a, black: b } : randomColors(a, b);
+                    return { id: uid(), whiteId: c.white.id, blackId: c.black.id, result: null, bye: false };
+                });
+                if (bye) list.push({ id: uid(), bye: true, playerId: bye.id, result: "BYE" });
+                return list;
+            }
+        }
+        return [];
+    }
+
+    const baseFirst = createFirstRound, baseSwiss = createSwissRound, baseCreate = createRound;
+    createFirstRound = () => tournament.mode === "team" ? teamRound(1) : baseFirst();
+    createSwissRound = () => tournament.mode === "team" ? teamRound(tournament.rounds.length + 1) : baseSwiss();
+    createRound = function (n) {
+        if (n === 1 && isTeamSetup()) {
+            tournament.mode = "team";
+            tournament.players.forEach(p => p.team = setupPlayers.find(s => s.id === p.id).team);
+        }
+        baseCreate(n);
+    };
+
+    /* ---------- 화면 표시 ---------- */
+    function renderTeams() {
+        $("teamCard").style.display = tournament.mode === "team" ? "" : "none";
+        if (tournament.mode !== "team") return;
+
+        const teams = new Map();
+        tournament.players.forEach(p => {
+            if (!teams.has(p.team)) teams.set(p.team, { name: p.team, rounds: {}, w: 0, d: 0, l: 0, adj: 0 });
+            const t = teams.get(p.team);
+            t.w += p.wins; t.d += p.draws; t.l += p.losses;
+            t.adj += Number(p.adjustment) || 0;
+        });
+        const { win, draw, loss } = tournament.points;
+        const scores = { "1-0": [win, loss], "0-1": [loss, win], "0.5-0.5": [draw, draw] };
+        const add = (id, n, v) => {
+            const t = teams.get(getPlayer(id).team);
+            t.rounds[n] = (t.rounds[n] || 0) + v;
+        };
+        tournament.rounds.forEach(r => r.pairings.forEach(x => {
+            if (x.bye) {
+                if (r.completed) add(x.playerId, r.number, win);
+            } else if (x.result) {
+                add(x.whiteId, r.number, scores[x.result][0]);
+                add(x.blackId, r.number, scores[x.result][1]);
+            }
+        }));
+
+        const list = [...teams.values()];
+        list.forEach(t => t.total = Object.values(t.rounds).reduce((a, b) => a + b, t.adj));
+        list.sort((a, b) => b.total - a.total);
+
+        $("teamStandings").innerHTML = `<table><thead><tr><th>순위</th><th>팀</th>
+            ${tournament.rounds.map(r => `<th>${r.number}R</th>`).join("")}
+            <th>보정</th><th>총점</th><th>승</th><th>무</th><th>패</th></tr></thead><tbody>
+            ${list.map(t => {
+                const same = list.filter(x => x.total === t.total);
+                return `<tr><td>${list.indexOf(same[0]) + 1}${same.length > 1 ? '<span class="tie">동점</span>' : ""}</td>
+                    <td class="name">${escapeHTML(t.name)}</td>
+                    ${tournament.rounds.map(r => {
+                        const v = t.rounds[r.number] || 0;
+                        const top = r.completed && v === Math.max(...list.map(x => x.rounds[r.number] || 0));
+                        return `<td>${formatNumber(v)}${top ? " ★" : ""}</td>`;
+                    }).join("")}
+                    <td>${formatNumber(t.adj)}</td><td class="score">${formatNumber(t.total)}</td>
+                    <td>${t.w}</td><td>${t.d}</td><td>${t.l}</td></tr>`;
+            }).join("")}</tbody></table>`;
+    }
+
+    function tag(elements, players) {
+        if (tournament.mode !== "team") return;
+        elements.forEach((el, i) =>
+            el.insertAdjacentHTML("beforeend", ` <small>(${escapeHTML(players[i].team)})</small>`));
+    }
+
+    const baseCurrent = renderCurrentRound, baseStandings = renderStandings, baseAll = renderAll;
+    renderCurrentRound = function () {
+        baseCurrent();
+        const round = tournament.rounds.find(r => r.number === tournament.currentRound);
+        tag(document.querySelectorAll("#pairings .player-name"), round.pairings.filter(x => !x.bye)
+            .flatMap(x => [getPlayer(x.whiteId), getPlayer(x.blackId)]));
+    };
+    renderStandings = function () {
+        baseStandings();
+        tag(document.querySelectorAll("#standings td.name"), sortStandings());
+    };
+    renderAll = function () {
+        baseAll();
+        if (tournament) renderTeams();
+    };
+
+    /* 새 대회를 눌렀을 때 자동 저장본도 함께 삭제 */
+    const baseNew = newTournament;
+    newTournament = function () {
+        baseNew();
+        if (!tournament) localStorage.removeItem("swissChessTournament_v2");
+    };
+})();
 </script>
 
 </body>
